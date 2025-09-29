@@ -1,21 +1,18 @@
 import random
 import statistics
 
-# TODO: Need to update service wait-time calculation so that it is more realistic. Though there is 0 wait time, orders still take time to process but this is not reflected yet
-# TODO: Add time units,  convert to minutes
-
 def run_sim(
-    sim_time=60,        # total simulated time units
-    dt=0.1,             # time step size
-    arrival_rate=0.6,   # expected arrivals per time unit (Poisson approx via Bernoulli per step)
-    service_rate=0.8,   # expected services per time unit (exp service)
+    sim_time=60,        # total simulated time in minutes
+    dt=0.1,             # time step size in minutes
+    arrival_rate=0.6,   # expected arrivals per minute (Poisson approx via Bernoulli per step)
+    service_rate=0.8,   # expected services per minute (exp service)
     seed=42,
     verbose=True,
 ):
     random.seed(seed)
 
     t = 0.0
-    next_heartbeat = 0.0
+    next_timestep = 0.0
 
     queue = []                  # store arrival times (FIFO)
     barista_busy = False
@@ -34,9 +31,9 @@ def run_sim(
 
     while t < sim_time:
         # Show progress
-        if verbose and t >= next_heartbeat:
-            print(f"[t={t:5.1f}] status: queue_len={len(queue)} busy={barista_busy}")
-            next_heartbeat += 5.0
+        if verbose and t >= next_timestep:
+            print(f"[t={t:5.1f} min] status: queue_len={len(queue)} busy={barista_busy}")
+            next_timestep += 5.0
 
         # Arrivals (Bernoulli approx to Poisson)
         if random.random() < arrival_rate * dt:
@@ -44,7 +41,7 @@ def run_sim(
             arrival_time = t
             queue.append((cid_counter, arrival_time))
             if verbose:
-                print(f"[t={t:5.1f}] Customer {cid_counter} arrives (queue_len={len(queue)})")
+                print(f"[t={t:5.1f} min] Customer {cid_counter} arrives (queue_len={len(queue)})")
 
         # Service progress
         if barista_busy:
@@ -59,7 +56,7 @@ def run_sim(
                 served_wait_times.append(wait_time)
                 served_system_times.append(system_time)
                 if verbose:
-                    print(f"[t={t:5.1f}] Customer {cid} departs (wait={wait_time:.2f}, system={system_time:.2f})")
+                    print(f"[t={t:5.1f} min] Customer {cid} departs (wait={wait_time:.2f} min, time in system={system_time:.2f} min)")
 
                 # pop finished customer
                 queue.pop(0)
@@ -70,7 +67,7 @@ def run_sim(
                     serving_started_at = t
                     service_remaining = exp_time(service_rate)
                     if verbose:
-                        print(f"[t={t:5.1f}] Start serving Customer {cid2} (wait so far={serving_started_at - arr2:.2f})")
+                        print(f"[t={t:5.1f} min] Start serving Customer {cid2} (wait so far={serving_started_at - arr2:.2f} min)")
                 else:
                     barista_busy = False
         else:
@@ -81,20 +78,20 @@ def run_sim(
                 serving_started_at = t
                 service_remaining = exp_time(service_rate)
                 if verbose:
-                    print(f"[t={t:5.1f}] Start serving Customer {cid0} (wait so far={serving_started_at - arr0:.2f})")
+                    print(f"[t={t:5.1f} min] Start serving Customer {cid0} (wait so far={serving_started_at - arr0:.2f} min)")
 
         # advance simulated time
         t += dt
 
     print("--- Summary ---")
-    print(f"Simulated time:     {sim_time}")
+    print(f"Simulated time:     {sim_time} minutes")
     print(f"Customers arrived:  {cid_counter}")
     served_count = len(served_wait_times)
     print(f"Customers served:   {served_count}")
     if served_wait_times:
-        print(f"Avg wait time:      {statistics.mean(served_wait_times):.2f}")
-        print(f"Max wait time:      {max(served_wait_times):.2f}")
-        print(f"Avg system time:    {statistics.mean(served_system_times):.2f}")
+        print(f"Avg wait time:      {statistics.mean(served_wait_times):.2f} minutes")
+        print(f"Max wait time:      {max(served_wait_times):.2f} minutes")
+        print(f"Avg system time:    {statistics.mean(served_system_times):.2f} minutes")
 
 if __name__ == "__main__":
     run_sim(sim_time=40, dt=0.1, arrival_rate=0.6, service_rate=0.8, seed=7, verbose=True)
