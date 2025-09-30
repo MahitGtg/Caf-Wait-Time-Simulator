@@ -135,7 +135,7 @@ def run_multiple_simulations(num_runs=5, verbose=False, **kwargs):
     results = []
     for i in range(num_runs):
         # Offset seed if provided to vary runs deterministically
-        seed = kwargs.get("seed", 42)
+        seed = kwargs.get("seed")
         kwargs_run = dict(kwargs)
         kwargs_run["seed"] = seed + i
         kwargs_run["verbose"] = verbose
