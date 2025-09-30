@@ -127,6 +127,7 @@ def run_sim(
         "raw_data": {
             "wait_times": served_wait_times,
             "system_times": served_system_times,
+            'utilization': served_count * avg_system / sim_time
         },
     }
 
