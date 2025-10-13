@@ -8,9 +8,6 @@ def run_sim(
     service_rate=0.8,   # expected services per minute (exp service)
     seed=42,
     verbose=True,
-
-    p_parallel=0.0,     # fraction of service in parallel (between 0 [serial] and 1 [parallel])
-    machines=1,         # n group heads working in parallel. 1 will keep original behavior when p_parallel=0
 ):
     
     """
@@ -58,31 +55,6 @@ def run_sim(
         # mean = 1/rate; guard against zero
         # return random.expovariate(rate if rate > 0 else 1e-9)
 
-    # Helper: draw service time with optional parallel fraction p and M machines
-    def draw_service_time(mu, p, M):
-        """
-        Mean base rate mu (service_rate). Split into serial and parallel parts.
-        T = T_serial + T_parallel,
-        T_serial   ~ Exp((1-p) * mu),
-        T_parallel ~ Exp(p * mu * M)
-
-        When p=0 or M=1, identical to original single Exp(mu).
-        """
-        p = max(0.0, min(1.0, p))
-        M = max(1, int(M))
-
-        if p <= 0.0:
-            # identical to original: single Exp(mu)
-            return exp_time(mu)
-
-        rate_serial   = max((1.0 - p) * mu, 1e-9)
-        rate_parallel = max(p * mu * M, 1e-9)
-        return exp_time(rate_serial) + exp_time(rate_parallel)
-    
-    def next_service_duration():
-    # if p_parallel == 0.0, this is numerically the same as original Exp(service_rate)
-        return draw_service_time(service_rate, p_parallel, machines)
-
     while t < sim_time:
         # Show progress
         if verbose and t >= next_timestep:
@@ -122,7 +94,7 @@ def run_sim(
                 if queue:
                     cid2, arr2 = queue[0]
                     serving_started_at = t
-                    service_remaining = next_service_duration()
+                    service_remaining = exp_time(service_rate)
                     if verbose:
                         print(f"[t={t:5.1f} min] Start serving Customer {cid2} "
                               f"(wait so far={serving_started_at - arr2:.2f} min)")
@@ -134,7 +106,7 @@ def run_sim(
                 cid0, arr0 = queue[0]
                 barista_busy = True
                 serving_started_at = t
-                service_remaining = next_service_duration()
+                service_remaining = exp_time(service_rate)
                 if verbose:
                     print(f"[t={t:5.1f} min] Start serving Customer {cid0} "
                           f"(wait so far={serving_started_at - arr0:.2f} min)")
@@ -194,8 +166,6 @@ def run_sim(
         print(f"Throughput lambda:         {lambda_eff:.3f} cust/min")
         print(f"Utilisation rho≈lambda/mu*:   {utilisation:.2f} (time busy)")
         print(f"Little's Law errors:  system={LL_system_pct_error:.2f}%  queue={LL_queue_pct_error:.2f}%")
-        if p_parallel > 0:
-            print(f"[Amdahl] p={p_parallel:.2f}, machines={machines}")
 
     return {
         "metrics": {
@@ -211,9 +181,6 @@ def run_sim(
             "utilization": utilisation,          # fraction of time busy
             "LL_system_pct_error": LL_system_pct_error,
             "LL_queue_pct_error": LL_queue_pct_error,
-            # Amdahl params
-            "p_parallel": p_parallel,
-            "machines": machines,
         },
         "time_series": {
             "time": time_series,
@@ -237,8 +204,8 @@ def run_multiple_simulations(num_runs=5, verbose=False, **kwargs):
     return results
 
 
+
 if __name__ == "__main__":
-    # example - same as before, but now Amdahl behaviour can be toggled
     run_sim(
         sim_time=40,
         dt=0.1,
@@ -246,6 +213,4 @@ if __name__ == "__main__":
         service_rate=0.8,
         seed=7,
         verbose=True,
-        p_parallel=0.0,  # try 0.3
-        machines=1,      # try 2,3,4 with p_parallel>0
     )
