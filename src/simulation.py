@@ -1,6 +1,39 @@
 import random
 import statistics
 
+
+def exp_time(rate):
+    """Generate exponential random variable for service duration.
+    
+    Args:
+        rate: The rate parameter (lambda) for the exponential distribution.
+              Mean service time = 1/rate
+    
+    Returns:
+        Random service time drawn from exponential distribution
+    """
+    return random.expovariate(rate if rate > 0 else 1e-9)
+
+def try_start_service(now_t):
+    """Assign waiting customers to any idle baristas."""
+    started_any = False
+    for b in baristas:
+        if not queue:
+            break
+        if not b["busy"]:
+            cid, arr_t = queue.pop(0)
+            b["busy"] = True
+            b["cid"] = cid
+            b["arrival_time"] = arr_t
+            b["serving_started_at"] = now_t
+            b["service_remaining"] = exp_time(service_rate)
+            started_any = True
+            if verbose:
+                wait_so_far = now_t - arr_t
+                print(f"[t={now_t:5.1f} min] Start serving Customer {cid} "
+                    f"(wait so far={wait_so_far:.2f} min)")
+    return started_any
+
 def run_sim(
     sim_time=60,        # total simulated time in minutes
     dt=0.1,             # time step size in minutes
@@ -56,31 +89,6 @@ def run_sim(
 
     cid_counter = 0
 
-    # Helper: exponential draw (for service duration)
-    def exp_time(rate):
-        return random.expovariate(rate if rate > 0 else 1e-9)
-        # mean = 1/rate; guard against zero
-        # return random.expovariate(rate if rate > 0 else 1e-9)
-
-    def try_start_service(now_t):
-        """Assign waiting customers to any idle baristas."""
-        started_any = False
-        for b in baristas:
-            if not queue:
-                break
-            if not b["busy"]:
-                cid, arr_t = queue.pop(0)
-                b["busy"] = True
-                b["cid"] = cid
-                b["arrival_time"] = arr_t
-                b["serving_started_at"] = now_t
-                b["service_remaining"] = exp_time(service_rate)
-                started_any = True
-                if verbose:
-                    wait_so_far = now_t - arr_t
-                    print(f"[t={now_t:5.1f} min] Start serving Customer {cid} "
-                        f"(wait so far={wait_so_far:.2f} min)")
-        return started_any
 
     while t < sim_time:
         # Show progress
@@ -156,7 +164,7 @@ def run_sim(
     avg_system = statistics.mean(served_system_times) if served_system_times else 0.0
 
 
-    # Time-averaged L and Lq from integrals (authoritative for Little’s Law)
+    # Time-averaged L and Lq from integrals (authoritative for Little's Law)
     L  = area_system / sim_time
     Lq = area_queue  / sim_time
 
