@@ -8,19 +8,47 @@ def run_sim(
     service_rate=0.8,   # expected services per minute (exp service)
     seed=42,
     verbose=True,
+    num_baristas=1
 ):
+    
+    """
+    Time-stepped discrete cafe simulation.
+    Current features:
+    - Poisson approximated (Bernoulli) arrivals per time step (dt)
+    - Exponential serial service times with option to parallelise with Amdahl's law
+    - One barista
+    - Validation of Little's law
+
+    Return dict with metrics, time series and raw distributions
+    """
+
+
     random.seed(seed)
 
     t = 0.0
     next_timestep = 0.0
 
-    queue = []                  # store arrival times (FIFO)
-    barista_busy = False
-    service_remaining = 0.0
-    serving_started_at = None
+    queue = []                  # cafe arrival times (FIFO)
+    baristas = [{
+    "busy": False,
+    "service_remaining": 0.0,
+    "cid": None,
+    "arrival_time": None,
+    "serving_started_at": None,
+    "busy_time": 0.0,    # for utilisation per server
+    } for _ in range(num_baristas)]
+
 
     served_wait_times = []
     served_system_times = []
+    arrivals = 0
+    served_count = 0
+
+    # Integrals for Little's law
+
+    area_system = 0.0 # (queue_len + busy) dt
+    area_queue  = 0.0 # queue_len dt
+    busy_time   = 0.0 # 1{server_busy} dt
 
     # Data collection for analysis
     time_series = []
@@ -30,95 +58,155 @@ def run_sim(
 
     # Helper: exponential draw (for service duration)
     def exp_time(rate):
-        # mean = 1/rate; guard against zero
         return random.expovariate(rate if rate > 0 else 1e-9)
+        # mean = 1/rate; guard against zero
+        # return random.expovariate(rate if rate > 0 else 1e-9)
+
+    def try_start_service(now_t):
+        """Assign waiting customers to any idle baristas."""
+        started_any = False
+        for b in baristas:
+            if not queue:
+                break
+            if not b["busy"]:
+                cid, arr_t = queue.pop(0)
+                b["busy"] = True
+                b["cid"] = cid
+                b["arrival_time"] = arr_t
+                b["serving_started_at"] = now_t
+                b["service_remaining"] = exp_time(service_rate)
+                started_any = True
+                if verbose:
+                    wait_so_far = now_t - arr_t
+                    print(f"[t={now_t:5.1f} min] Start serving Customer {cid} "
+                        f"(wait so far={wait_so_far:.2f} min)")
+        return started_any
 
     while t < sim_time:
         # Show progress
         if verbose and t >= next_timestep:
-            print(f"[t={t:5.1f} min] status: queue_len={len(queue)} busy={barista_busy}")
+            n_busy = sum(1 for b in baristas if b["busy"])
+            print(f"[t={t:5.1f} min] status: queue_len={len(queue)} busy_servers={n_busy}/{num_baristas}")
             next_timestep += 5.0
 
         # Arrivals (Bernoulli approx to Poisson)
         if random.random() < arrival_rate * dt:
             cid_counter += 1
+            arrivals += 1
             arrival_time = t
             queue.append((cid_counter, arrival_time))
             if verbose:
                 print(f"[t={t:5.1f} min] Customer {cid_counter} arrives (queue_len={len(queue)})")
+            try_start_service(t)  # assign new arrivals if any idle servers
 
-        # Service progress
-        if barista_busy:
-            # work on current customer
-            service_remaining -= dt
-            if service_remaining <= 0:
-                # finish service
-                cid, arrival_time = queue[0]  # current being served is at head
-                depart_time = t
-                wait_time = serving_started_at - arrival_time
-                system_time = depart_time - arrival_time
-                served_wait_times.append(wait_time)
-                served_system_times.append(system_time)
-                if verbose:
-                    print(f"[t={t:5.1f} min] Customer {cid} departs (wait={wait_time:.2f} min, time in system={system_time:.2f} min)")
-
-                # pop finished customer
-                queue.pop(0)
-
-                # start next if any
-                if queue:
-                    cid2, arr2 = queue[0]
-                    serving_started_at = t
-                    service_remaining = exp_time(service_rate)
+                # Service progress: advance all busy baristas
+        for b in baristas:
+            if b["busy"]:
+                b["service_remaining"] -= dt
+                if b["service_remaining"] <= 0:
+                    # finish service for this barista
+                    cid = b["cid"]
+                    arr_t = b["arrival_time"]
+                    depart_time = t
+                    wait_time = b["serving_started_at"] - arr_t
+                    system_time = depart_time - arr_t
+                    served_wait_times.append(wait_time)
+                    served_system_times.append(system_time)
+                    served_count += 1
                     if verbose:
-                        print(f"[t={t:5.1f} min] Start serving Customer {cid2} (wait so far={serving_started_at - arr2:.2f} min)")
-                else:
-                    barista_busy = False
-        else:
-            # barista idle: start next customer if available
-            if queue:
-                cid0, arr0 = queue[0]
-                barista_busy = True
-                serving_started_at = t
-                service_remaining = exp_time(service_rate)
-                if verbose:
-                    print(f"[t={t:5.1f} min] Start serving Customer {cid0} (wait so far={serving_started_at - arr0:.2f} min)")
+                        print(f"[t={t:5.1f} min] Customer {cid} departs "
+                              f"(wait={wait_time:.2f} min, time in system={system_time:.2f} min)")
 
+                    # mark barista idle
+                    b["busy"] = False
+                    b["cid"] = None
+                    b["arrival_time"] = None
+                    b["serving_started_at"] = None
+                    b["service_remaining"] = 0.0
+
+        # If any barista is idle and there are customers waiting, start service
+        try_start_service(t)
+
+                    
         # Record data for analysis (sample every 0.5 minutes to reduce data size)
         if len(time_series) == 0 or t >= time_series[-1] + 0.5:
             time_series.append(t)
             queue_length_series.append(len(queue))
+        
+        # integrals for Little's Law and utilisation
+        n_queue = len(queue)
+        n_busy = sum(1 for b in baristas if b["busy"])
+        n_system = n_queue + n_busy
+        area_queue += n_queue * dt
+        area_system += n_system * dt
+        # per-server busy time
+        for b in baristas:
+            if b["busy"]:
+                b["busy_time"] += dt
+
 
         # advance simulated time
         t += dt
 
-    served_count = len(served_wait_times)
+    #served_count = len(served_wait_times)
 
     # Compute metrics (handle empty lists safely)
     avg_wait = statistics.mean(served_wait_times) if served_wait_times else 0.0
     max_wait = max(served_wait_times) if served_wait_times else 0.0
     avg_system = statistics.mean(served_system_times) if served_system_times else 0.0
-    avg_queue_len = statistics.mean(queue_length_series) if queue_length_series else 0.0
 
+
+    # Time-averaged L and Lq from integrals (authoritative for Little’s Law)
+    L  = area_system / sim_time
+    Lq = area_queue  / sim_time
+
+    # Effective throughput lambda (served per unit time over the window)
+    lambda_eff = served_count / sim_time if sim_time > 0 else 0.0
+
+    # W and Wq from distributions you already collect
+    W  = avg_system
+    Wq = avg_wait
+
+    # Little's Law percentage errors (small eps to avoid divide-by-zero)
+    eps = 1e-9
+    LL_system_pct_error = abs(L  - lambda_eff * W ) / (abs(L)  + eps) * 100.0 if L  > 0 else 0.0
+    LL_queue_pct_error  = abs(Lq - lambda_eff * Wq) / (abs(Lq) + eps) * 100.0 if Lq > 0 else 0.0
+
+    util_per_server = [b["busy_time"] / sim_time if sim_time > 0 else 0.0 for b in baristas]
+    utilisation = sum(util_per_server) / num_baristas if num_baristas > 0 else 0.0
+
+    
     if verbose:
         print("--- Summary ---")
-        print(f"Simulated time:     {int(sim_time)} minutes")
-        print(f"Customers arrived:  {cid_counter}")
-        print(f"Customers served:   {served_count}")
-        print(f"Avg wait time:      {avg_wait:.2f} minutes")
-        print(f"Max wait time:      {max_wait:.2f} minutes")
-        print(f"Avg system time:    {avg_system:.2f} minutes")
-        print(f"Avg queue length:   {avg_queue_len:.2f} customers")
+        print(f"Simulated time:       {int(sim_time)} minutes")
+        print(f"Customers arrived:    {arrivals}")
+        print(f"Customers served:     {served_count}")
+        print(f"Avg wait time Wq:     {avg_wait:.2f} minutes")
+        print(f"Max wait time:        {max_wait:.2f} minutes")
+        print(f"Avg system time W:    {avg_system:.2f} minutes")
+        print(f"Avg queue length Lq:  {Lq:.2f} customers   (integral)")
+        print(f"Avg system size L:    {L:.2f} customers   (integral)")
+        print(f"Throughput lambda:         {lambda_eff:.3f} cust/min")
+        print(f"Utilisation rho≈lambda/mu*:   {utilisation:.2f} (time busy)")
+        print(f"Little's Law errors:  system={LL_system_pct_error:.2f}%  queue={LL_queue_pct_error:.2f}%")
 
     return {
         "metrics": {
             "sim_time": sim_time,
-            "customers_arrived": cid_counter,
+            "customers_arrived": arrivals,
             "customers_served": served_count,
-            "avg_wait_time": avg_wait,
+            "avg_wait_time": avg_wait,           # Wq
             "max_wait_time": max_wait,
-            "avg_system_time": avg_system,
-            "avg_queue_length": avg_queue_len,
+            "avg_system_time": avg_system,       # W
+            "avg_queue_length": Lq,              # from integral (authoritative)
+            "avg_system_size": L,                # from integral
+            "throughput": lambda_eff,            # lambda
+            "utilization": utilisation,          # fraction of time busy
+            "LL_system_pct_error": LL_system_pct_error,
+            "LL_queue_pct_error": LL_queue_pct_error,
+            "num_baristas": num_baristas,
+            "utilization_per_server": util_per_server,
+            "utilization_combined": utilisation,
         },
         "time_series": {
             "time": time_series,
@@ -127,22 +215,28 @@ def run_sim(
         "raw_data": {
             "wait_times": served_wait_times,
             "system_times": served_system_times,
-            'utilization': served_count * avg_system / sim_time
         },
     }
 
 
 def run_multiple_simulations(num_runs=5, verbose=False, **kwargs):
     results = []
+    base_seed = kwargs.get("seed", 0) or 0
     for i in range(num_runs):
-        # Offset seed if provided to vary runs deterministically
-        seed = kwargs.get("seed")
         kwargs_run = dict(kwargs)
-        kwargs_run["seed"] = seed + i
+        kwargs_run["seed"] = base_seed + i + 1
         kwargs_run["verbose"] = verbose
         results.append(run_sim(**kwargs_run))
     return results
 
 
+
 if __name__ == "__main__":
-    run_sim(sim_time=40, dt=0.1, arrival_rate=0.6, service_rate=0.8, seed=7, verbose=True)
+    run_sim(
+        sim_time=40,
+        dt=0.1,
+        arrival_rate=0.6,
+        service_rate=0.8,
+        seed=7,
+        verbose=True,
+    )
