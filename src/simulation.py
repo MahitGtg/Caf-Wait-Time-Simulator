@@ -47,6 +47,36 @@ def try_start_service(queue, baristas, now_t, service_rate, verbose=False):
     return started_any
 
 
+def complete_service(barista, depart_time, verbose=False):
+    """Complete service for a customer and record metrics.
+    
+    Args:
+        barista: Barista state dictionary with customer info
+        depart_time: Current simulation time when service completes
+        verbose: Whether to print departure messages
+    
+    Returns:
+        Tuple of (wait_time, system_time) for the completed service
+    """
+    cid = barista["cid"]
+    arr_t = barista["arrival_time"]
+    wait_time = barista["serving_started_at"] - arr_t
+    system_time = depart_time - arr_t
+    
+    if verbose:
+        print(f"[t={depart_time:5.1f} min] Customer {cid} departs "
+              f"(wait={wait_time:.2f} min, time in system={system_time:.2f} min)")
+    
+    # Mark barista idle
+    barista["busy"] = False
+    barista["cid"] = None
+    barista["arrival_time"] = None
+    barista["serving_started_at"] = None
+    barista["service_remaining"] = 0.0
+    
+    return wait_time, system_time
+
+
 def run_sim(
     sim_time=60,        # total simulated time in minutes
     dt=0.1,             # time step size in minutes
@@ -124,25 +154,11 @@ def run_sim(
             if b["busy"]:
                 b["service_remaining"] -= dt
                 if b["service_remaining"] <= 0:
-                    # finish service for this barista
-                    cid = b["cid"]
-                    arr_t = b["arrival_time"]
-                    depart_time = t
-                    wait_time = b["serving_started_at"] - arr_t
-                    system_time = depart_time - arr_t
+                    # Complete service for this barista
+                    wait_time, system_time = complete_service(b, t, verbose)
                     served_wait_times.append(wait_time)
                     served_system_times.append(system_time)
                     served_count += 1
-                    if verbose:
-                        print(f"[t={t:5.1f} min] Customer {cid} departs "
-                              f"(wait={wait_time:.2f} min, time in system={system_time:.2f} min)")
-
-                    # mark barista idle
-                    b["busy"] = False
-                    b["cid"] = None
-                    b["arrival_time"] = None
-                    b["serving_started_at"] = None
-                    b["service_remaining"] = 0.0
 
         # If any barista is idle and there are customers waiting, start service
         try_start_service(queue, baristas, t, service_rate, verbose)
