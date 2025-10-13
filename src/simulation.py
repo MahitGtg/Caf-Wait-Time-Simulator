@@ -134,6 +134,21 @@ def calculate_metrics(served_wait_times, served_system_times, served_count,
         "utilisation": utilisation,
     }
 
+def create_barista():
+    """Create a new barista with initial idle state.
+    
+    Returns:
+        Dictionary representing a barista's state
+    """
+    return {
+        "busy": False,
+        "service_remaining": 0.0,
+        "cid": None,
+        "arrival_time": None,
+        "serving_started_at": None,
+        "busy_time": 0.0,  # for utilisation per server
+    }
+
 
 def run_sim(
     sim_time=60,        # total simulated time in minutes
@@ -163,14 +178,7 @@ def run_sim(
     next_timestep = 0.0
 
     queue = []                  # cafe arrival times (FIFO)
-    baristas = [{
-    "busy": False,
-    "service_remaining": 0.0,
-    "cid": None,
-    "arrival_time": None,
-    "serving_started_at": None,
-    "busy_time": 0.0,    # for utilisation per server
-    } for _ in range(num_baristas)]
+    baristas = [create_barista() for _ in range(num_baristas)]
 
 
     served_wait_times = []
