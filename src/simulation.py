@@ -77,6 +77,64 @@ def complete_service(barista, depart_time, verbose=False):
     return wait_time, system_time
 
 
+def calculate_metrics(served_wait_times, served_system_times, served_count,
+                     area_system, area_queue, sim_time, baristas, num_baristas):
+    """Calculate all simulation metrics including Little's Law validation.
+    
+    Args:
+        served_wait_times: List of wait times for served customers
+        served_system_times: List of system times for served customers
+        served_count: Total number of customers served
+        area_system: Integral of system size over time
+        area_queue: Integral of queue length over time
+        sim_time: Total simulation time
+        baristas: List of barista state dictionaries
+        num_baristas: Number of baristas
+    
+    Returns:
+        Dictionary containing all computed metrics
+    """
+    # Compute basic metrics (handle empty lists safely)
+    avg_wait = statistics.mean(served_wait_times) if served_wait_times else 0.0
+    max_wait = max(served_wait_times) if served_wait_times else 0.0
+    avg_system = statistics.mean(served_system_times) if served_system_times else 0.0
+
+    # Time-averaged L and Lq from integrals (authoritative for Little's Law)
+    L = area_system / sim_time
+    Lq = area_queue / sim_time
+
+    # Effective throughput lambda (served per unit time over the window)
+    lambda_eff = served_count / sim_time if sim_time > 0 else 0.0
+
+    # W and Wq from distributions
+    W = avg_system
+    Wq = avg_wait
+
+    # Little's Law percentage errors (small eps to avoid divide-by-zero)
+    eps = 1e-9
+    LL_system_pct_error = abs(L - lambda_eff * W) / (abs(L) + eps) * 100.0 if L > 0 else 0.0
+    LL_queue_pct_error = abs(Lq - lambda_eff * Wq) / (abs(Lq) + eps) * 100.0 if Lq > 0 else 0.0
+
+    # Utilization calculations
+    util_per_server = [b["busy_time"] / sim_time if sim_time > 0 else 0.0 for b in baristas]
+    utilisation = sum(util_per_server) / num_baristas if num_baristas > 0 else 0.0
+
+    return {
+        "avg_wait": avg_wait,
+        "max_wait": max_wait,
+        "avg_system": avg_system,
+        "L": L,
+        "Lq": Lq,
+        "lambda_eff": lambda_eff,
+        "W": W,
+        "Wq": Wq,
+        "LL_system_pct_error": LL_system_pct_error,
+        "LL_queue_pct_error": LL_queue_pct_error,
+        "util_per_server": util_per_server,
+        "utilisation": utilisation,
+    }
+
+
 def run_sim(
     sim_time=60,        # total simulated time in minutes
     dt=0.1,             # time step size in minutes
@@ -184,65 +242,43 @@ def run_sim(
         # advance simulated time
         t += dt
 
-    #served_count = len(served_wait_times)
-
-    # Compute metrics (handle empty lists safely)
-    avg_wait = statistics.mean(served_wait_times) if served_wait_times else 0.0
-    max_wait = max(served_wait_times) if served_wait_times else 0.0
-    avg_system = statistics.mean(served_system_times) if served_system_times else 0.0
-
-
-    # Time-averaged L and Lq from integrals (authoritative for Little's Law)
-    L  = area_system / sim_time
-    Lq = area_queue  / sim_time
-
-    # Effective throughput lambda (served per unit time over the window)
-    lambda_eff = served_count / sim_time if sim_time > 0 else 0.0
-
-    # W and Wq from distributions you already collect
-    W  = avg_system
-    Wq = avg_wait
-
-    # Little's Law percentage errors (small eps to avoid divide-by-zero)
-    eps = 1e-9
-    LL_system_pct_error = abs(L  - lambda_eff * W ) / (abs(L)  + eps) * 100.0 if L  > 0 else 0.0
-    LL_queue_pct_error  = abs(Lq - lambda_eff * Wq) / (abs(Lq) + eps) * 100.0 if Lq > 0 else 0.0
-
-    util_per_server = [b["busy_time"] / sim_time if sim_time > 0 else 0.0 for b in baristas]
-    utilisation = sum(util_per_server) / num_baristas if num_baristas > 0 else 0.0
-
+    # Calculate all metrics
+    metrics = calculate_metrics(
+        served_wait_times, served_system_times, served_count,
+        area_system, area_queue, sim_time, baristas, num_baristas
+    )
     
     if verbose:
         print("--- Summary ---")
         print(f"Simulated time:       {int(sim_time)} minutes")
         print(f"Customers arrived:    {arrivals}")
         print(f"Customers served:     {served_count}")
-        print(f"Avg wait time Wq:     {avg_wait:.2f} minutes")
-        print(f"Max wait time:        {max_wait:.2f} minutes")
-        print(f"Avg system time W:    {avg_system:.2f} minutes")
-        print(f"Avg queue length Lq:  {Lq:.2f} customers   (integral)")
-        print(f"Avg system size L:    {L:.2f} customers   (integral)")
-        print(f"Throughput lambda:         {lambda_eff:.3f} cust/min")
-        print(f"Utilisation rho≈lambda/mu*:   {utilisation:.2f} (time busy)")
-        print(f"Little's Law errors:  system={LL_system_pct_error:.2f}%  queue={LL_queue_pct_error:.2f}%")
+        print(f"Avg wait time Wq:     {metrics['avg_wait']:.2f} minutes")
+        print(f"Max wait time:        {metrics['max_wait']:.2f} minutes")
+        print(f"Avg system time W:    {metrics['avg_system']:.2f} minutes")
+        print(f"Avg queue length Lq:  {metrics['Lq']:.2f} customers   (integral)")
+        print(f"Avg system size L:    {metrics['L']:.2f} customers   (integral)")
+        print(f"Throughput lambda:         {metrics['lambda_eff']:.3f} cust/min")
+        print(f"Utilisation rho≈lambda/mu*:   {metrics['utilisation']:.2f} (time busy)")
+        print(f"Little's Law errors:  system={metrics['LL_system_pct_error']:.2f}%  queue={metrics['LL_queue_pct_error']:.2f}%")
 
     return {
         "metrics": {
             "sim_time": sim_time,
             "customers_arrived": arrivals,
             "customers_served": served_count,
-            "avg_wait_time": avg_wait,           # Wq
-            "max_wait_time": max_wait,
-            "avg_system_time": avg_system,       # W
-            "avg_queue_length": Lq,              # from integral (authoritative)
-            "avg_system_size": L,                # from integral
-            "throughput": lambda_eff,            # lambda
-            "utilization": utilisation,          # fraction of time busy
-            "LL_system_pct_error": LL_system_pct_error,
-            "LL_queue_pct_error": LL_queue_pct_error,
+            "avg_wait_time": metrics["avg_wait"],           # Wq
+            "max_wait_time": metrics["max_wait"],
+            "avg_system_time": metrics["avg_system"],       # W
+            "avg_queue_length": metrics["Lq"],              # from integral (authoritative)
+            "avg_system_size": metrics["L"],                # from integral
+            "throughput": metrics["lambda_eff"],            # lambda
+            "utilization": metrics["utilisation"],          # fraction of time busy
+            "LL_system_pct_error": metrics["LL_system_pct_error"],
+            "LL_queue_pct_error": metrics["LL_queue_pct_error"],
             "num_baristas": num_baristas,
-            "utilization_per_server": util_per_server,
-            "utilization_combined": utilisation,
+            "utilization_per_server": metrics["util_per_server"],
+            "utilization_combined": metrics["utilisation"],
         },
         "time_series": {
             "time": time_series,
