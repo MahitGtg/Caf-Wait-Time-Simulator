@@ -2,19 +2,6 @@ import random
 import statistics
 
 
-def exp_time(rate):
-    """Generate exponential random variable for service duration.
-    
-    Args:
-        rate: The rate parameter (lambda) for the exponential distribution.
-              Mean service time = 1/rate
-    
-    Returns:
-        Random service time drawn from exponential distribution
-    """
-    return random.expovariate(rate if rate > 0 else 1e-9)
-
-
 def try_start_service(queue, baristas, now_t, service_rate, verbose=False):
     """Assign waiting customers to any idle baristas.
     
@@ -38,7 +25,7 @@ def try_start_service(queue, baristas, now_t, service_rate, verbose=False):
             b["cid"] = cid
             b["arrival_time"] = arr_t
             b["serving_started_at"] = now_t
-            b["service_remaining"] = exp_time(service_rate)
+            b["service_remaining"] = random.expovariate(service_rate if service_rate > 0 else 1e-9)
             started_any = True
             if verbose:
                 wait_so_far = now_t - arr_t
