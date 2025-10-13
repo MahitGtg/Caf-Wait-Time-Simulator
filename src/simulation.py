@@ -14,8 +14,20 @@ def exp_time(rate):
     """
     return random.expovariate(rate if rate > 0 else 1e-9)
 
-def try_start_service(now_t):
-    """Assign waiting customers to any idle baristas."""
+
+def try_start_service(queue, baristas, now_t, service_rate, verbose=False):
+    """Assign waiting customers to any idle baristas.
+    
+    Args:
+        queue: List of (customer_id, arrival_time) tuples waiting for service
+        baristas: List of barista state dictionaries
+        now_t: Current simulation time
+        service_rate: Rate parameter for exponential service time distribution
+        verbose: Whether to print service start messages
+    
+    Returns:
+        Boolean indicating whether any service was started
+    """
     started_any = False
     for b in baristas:
         if not queue:
@@ -31,8 +43,9 @@ def try_start_service(now_t):
             if verbose:
                 wait_so_far = now_t - arr_t
                 print(f"[t={now_t:5.1f} min] Start serving Customer {cid} "
-                    f"(wait so far={wait_so_far:.2f} min)")
+                      f"(wait so far={wait_so_far:.2f} min)")
     return started_any
+
 
 def run_sim(
     sim_time=60,        # total simulated time in minutes
@@ -89,7 +102,6 @@ def run_sim(
 
     cid_counter = 0
 
-
     while t < sim_time:
         # Show progress
         if verbose and t >= next_timestep:
@@ -105,7 +117,7 @@ def run_sim(
             queue.append((cid_counter, arrival_time))
             if verbose:
                 print(f"[t={t:5.1f} min] Customer {cid_counter} arrives (queue_len={len(queue)})")
-            try_start_service(t)  # assign new arrivals if any idle servers
+            try_start_service(queue, baristas, t, service_rate, verbose)  # assign new arrivals if any idle servers
 
                 # Service progress: advance all busy baristas
         for b in baristas:
@@ -133,7 +145,7 @@ def run_sim(
                     b["service_remaining"] = 0.0
 
         # If any barista is idle and there are customers waiting, start service
-        try_start_service(t)
+        try_start_service(queue, baristas, t, service_rate, verbose)
 
                     
         # Record data for analysis (sample every 0.5 minutes to reduce data size)
