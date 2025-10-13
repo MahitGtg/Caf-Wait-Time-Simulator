@@ -142,7 +142,7 @@ def run_sim(
     dt=0.1,             # time step size in minutes
     arrival_rate=0.6,   # expected arrivals per minute (Poisson approx via Bernoulli per step)
     service_rate=0.8,   # expected services per minute (exp service)
-    seed=42,
+    seed=2,
     verbose=True,
     num_baristas=1
 ):
@@ -304,6 +304,6 @@ if __name__ == "__main__":
         dt=0.1,
         arrival_rate=0.6,
         service_rate=0.8,
-        seed=7,
+        seed=2,
         verbose=True,
     )
