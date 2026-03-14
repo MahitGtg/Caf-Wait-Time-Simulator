@@ -1,56 +1,45 @@
-# Café Wait Time Simulator
+# Café Queue Simulation
 
-This project models customer wait times in a cafe using computational modelling techniques.  
-We aim to capture the dynamics of customer arrivals, queueing, and service by baristas, and to explore how system parameters (e.g., number of servers, arrival rates, service speeds, customer patience) affect performance.
+A stochastic agent-based/discrete-event simulation of a café queuing system, built for CITS4403 Computational Modelling at UWA.
 
-## 🎯 Goals
+## Overview
 
-- Build a flexible, modular simulation in Python
-- Analyse cafe wait times under different scenarios
-- Explore extensions of the model (e.g., multiple order types, impatient customers, varying skill levels)
-- Present results using interactive Jupyter Notebooks
+Models a single-server (M/M/1-style) café queue to explore how arrival rates, service capacity, and staffing affect wait times, queue length, and utilisation. Customer arrivals follow a Bernoulli/Poisson process; service times are exponentially distributed.
 
-## 🛠️ Project Structure
+## Features
 
-```
-project-root/
-|
-+-- src/ # Main code (simulation classes, logic)
-+-- utils/ # Helper functions (e.g., distributions, metrics)
-+-- data/ # Input data or example configs
-+-- notebooks/ # Jupyter notebooks for analysis and visualisation
-+-- requirements.txt
-+-- README.md
-```
+- Discrete-time simulation with configurable `λ` (arrival rate), `µ` (service rate), `dt`, and simulation duration
+- Bernoulli trial arrivals approximating a Poisson process
+- First-come-first-served queue with per-customer tracking (arrival time, wait time, system time)
+- Multi-barista support with optional Amdahl-style parallel service model
+- Little's Law validation (`L ≈ λW`) via time-integral methods
+- Sensitivity analysis across utilisation levels (`ρ = λ/µ`)
+- Jupyter notebook with time series plots, wait time distributions, and summary statistics
 
-## 🚀 Get started
+## Results Summary
 
-1. Clone the repository:
+| λ (cust/min) | Avg Wait (min) | Avg Queue Length | ρ |
+|---|---|---|---|
+| 0.3 | 0.69 | 0.23 | 0.38 |
+| 0.5 | 1.07 | 0.62 | 0.63 |
+| 0.7 | 3.10 | 2.86 | 0.88 |
+| 0.9 | 6.83 | 7.33 | 1.13 |
 
+Adding a second barista at moderate load dropped average wait time from 1.27 min → 0.13 min, demonstrating the nonlinear capacity effect near `ρ < 1`.
+
+## Usage
 ```bash
-   git clone https://github.com/MahitGtg/computational-modeling-project.git
-   cd computational-modeling-project.git
+python simulation.py
 ```
 
-2. Create and activate a new virtual environment, then install dependencies
+Key parameters in `run_sim()`:
+- `arrival_rate` — customers per minute (λ)
+- `service_rate` — customers per minute (µ)
+- `sim_time` — total simulation duration (minutes)
+- `dt` — time step size
+- `machines` — number of baristas
+- `p_parallel` — fraction of parallelisable service work (Amdahl model)
 
-From root, run:
+## Authors
 
-```bash
-python3 -m venv venv
-source venv/bin/activate   # (Linux/Mac)
-venv\Scripts\activate      # (Windows)
-pip install -r requirements.txt
-```
-
-3. Run a simulation
-
-```bash
-python src/simulation.py
-```
-
-4. Open notebook
-
-```bash
-jupyter notebook
-```
+Alexandra Harrison & Mahit Gupta — March 2026
