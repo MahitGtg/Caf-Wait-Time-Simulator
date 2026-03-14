@@ -40,6 +40,3 @@ Key parameters in `run_sim()`:
 - `machines` — number of baristas
 - `p_parallel` — fraction of parallelisable service work (Amdahl model)
 
-## Authors
-
-Alexandra Harrison & Mahit Gupta — March 2026
